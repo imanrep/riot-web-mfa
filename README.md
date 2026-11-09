@@ -4,6 +4,8 @@ A self-hosted web interface for accounts enrolled in Riot Mobile MFA. Each accou
 
 > This uses undocumented Riot interfaces adapted from [Askin242/RiotGames-Mobile-2FA-Bypass](https://github.com/Askin242/RiotGames-Mobile-2FA-Bypass) (MIT). It is not affiliated with Riot Games. APIs may change, and account sharing may violate Riot's terms. Use only with accounts you own and control.
 
+![Riot Web MFA](readme-static/website.png)
+
 ## Setup
 
 1. Install Python 3.11–3.14 (some dependencies may not yet support Python 3.15).

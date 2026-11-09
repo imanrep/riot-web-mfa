@@ -51,9 +51,25 @@ def init():
         """)
 
 
-def list_accounts():
+def list_accounts(limit: int | None = None, newest: bool = False):
+    order = "created_at DESC" if newest else "name"
+    query = f"SELECT id,name,created_at FROM accounts ORDER BY {order}"
+    params: list = []
+    if limit:
+        query += " LIMIT ?"
+        params.append(int(limit))
     with connection() as db:
-        return [dict(row) for row in db.execute("SELECT id,name,created_at FROM accounts ORDER BY name")]
+        return [dict(row) for row in db.execute(query, params)]
+
+
+def account_by_name(name: str):
+    if not name:
+        return None
+    with connection() as db:
+        row = db.execute(
+            "SELECT * FROM accounts WHERE lower(name)=lower(?)", (name.strip(),)
+        ).fetchone()
+        return dict(row) if row else None
 
 
 def create_account(name: str, password_encoded: str, private: dict) -> int:

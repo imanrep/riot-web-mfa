@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from . import db, riot
 from .security import new_token, password_hash, password_matches
 from .totp import PERIOD, extract_seed, get_code
+from .version import BUILT_AT, COMMIT
 
 
 @asynccontextmanager
@@ -34,33 +35,65 @@ async def security_headers(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Permissions-Policy"] += ", display-capture=(self)"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self'; style-src 'self'; "
-        "img-src 'self' blob: data:; connect-src 'self'; frame-ancestors 'none'"
+        "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; "
+        "style-src 'self'; img-src 'self' blob: data:; "
+        "connect-src 'self' https://cloudflareinsights.com https://static.cloudflareinsights.com; "
+        "frame-ancestors 'none'"
     )
-    if request.url.path.startswith("/api/"):
+    if (
+        request.url.path == "/"
+        or request.url.path.startswith("/api/")
+        or request.url.path.endswith((".css", ".js"))
+    ):
         response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
     if os.getenv("COOKIE_SECURE") == "1":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 
-_attempts: dict[str, list[float]] = {}
+_attempts: dict[str, dict] = {}
 _attempt_lock = threading.Lock()
+MAX_ATTEMPTS = 10
+ATTEMPT_WINDOW = 60
+COOLDOWN = 180
+
+
+def _attempt_state(key: str):
+    return _attempts.setdefault(key, {"timestamps": [], "blocked_until": 0.0})
+
+
+def _cooldown_message(remaining: int) -> str:
+    if remaining >= 60:
+        minutes = remaining // 60
+        seconds = remaining % 60
+        return f"Too many attempts. Try again in {minutes}m {seconds}s."
+    return f"Too many attempts. Try again in {remaining}s."
 
 
 def check_attempts(key: str):
-    """Allow five failed attempts per key in a rolling 15-minute window."""
     now = time.time()
     with _attempt_lock:
-        recent = [stamp for stamp in _attempts.get(key, []) if stamp > now - 900]
-        _attempts[key] = recent
-        if len(recent) >= 5:
-            raise HTTPException(429, "Too many attempts. Try again later.")
+        state = _attempt_state(key)
+        if state["blocked_until"] > now:
+            remaining = max(1, int(state["blocked_until"] - now))
+            raise HTTPException(429, _cooldown_message(remaining))
+        state["timestamps"] = [t for t in state["timestamps"] if t > now - ATTEMPT_WINDOW]
+        if len(state["timestamps"]) >= MAX_ATTEMPTS:
+            state["blocked_until"] = now + COOLDOWN
+            state["timestamps"] = []
+            raise HTTPException(429, _cooldown_message(COOLDOWN))
 
 
 def failed_attempt(key: str):
+    now = time.time()
     with _attempt_lock:
-        _attempts.setdefault(key, []).append(time.time())
+        state = _attempt_state(key)
+        state["timestamps"].append(now)
+        recent = [t for t in state["timestamps"] if t > now - ATTEMPT_WINDOW]
+        if len(recent) >= MAX_ATTEMPTS:
+            state["blocked_until"] = now + COOLDOWN
+            state["timestamps"] = []
 
 
 def clear_attempts(key: str):
@@ -72,14 +105,18 @@ class LoginBody(BaseModel):
     password: str
 
 
+class QuickUnlockBody(BaseModel):
+    username: str
+    password: str
+
+
 class QRBody(BaseModel):
     value: str
 
 
 class ExtensionAuthBody(BaseModel):
     sso: dict
-    account_cookies: dict | None = None
-    account_csrf: str | None = None
+    riot_mobile_enabled: bool | None = None
 
 
 class ExtensionAddBody(BaseModel):
@@ -94,8 +131,6 @@ class ExtensionAddBody(BaseModel):
 
 class ExtensionRemoveBody(BaseModel):
     sso: dict
-    account_cookies: dict
-    account_csrf: str
 
 
 def bearer(authorization: str = Header(default="")):
@@ -116,7 +151,7 @@ def home():
 
 @app.get("/api/accounts")
 def accounts():
-    return db.list_accounts()
+    return db.list_accounts(limit=18, newest=True)
 
 
 @app.get("/api/source")
@@ -126,19 +161,12 @@ def source_info():
     return {
         "repository": "https://github.com/imanrep/riot-web-mfa",
         "extension_sha256": digest,
+        "commit": COMMIT,
+        "built_at": BUILT_AT,
     }
 
 
-@app.post("/api/accounts/{account_id}/unlock")
-def unlock(account_id: int, body: LoginBody, request: Request):
-    key = f"account:{account_id}:{request.client.host if request.client else 'unknown'}"
-    check_attempts(key)
-    row = db.account_row(account_id)
-    if not row or not password_matches(row["password_hash"], body.password):
-        failed_attempt(key)
-        time.sleep(0.4)
-        raise HTTPException(401, "Incorrect password")
-    clear_attempts(key)
+def issue_unlock(account_id: int) -> str:
     private = db.account_private(account_id)
     cookies = private.get("account_cookies") or {}
     csrf = private.get("account_csrf")
@@ -163,7 +191,34 @@ def unlock(account_id: int, body: LoginBody, request: Request):
             pass
     token = new_token()
     db.save_session(token, "account", 15 * 60, account_id)
-    return {"token": token, "expires_in": 900}
+    return token
+
+
+@app.post("/api/accounts/{account_id}/unlock")
+def unlock(account_id: int, body: LoginBody, request: Request):
+    key = f"account:{account_id}:{request.client.host if request.client else 'unknown'}"
+    check_attempts(key)
+    row = db.account_row(account_id)
+    if not row or not password_matches(row["password_hash"], body.password):
+        failed_attempt(key)
+        time.sleep(0.4)
+        raise HTTPException(401, "Incorrect password")
+    clear_attempts(key)
+    return {"token": issue_unlock(account_id), "expires_in": 900}
+
+
+@app.post("/api/quick-unlock")
+def quick_unlock(body: QuickUnlockBody, request: Request):
+    key = f"quick:{request.client.host if request.client else 'unknown'}"
+    check_attempts(key)
+    row = db.account_by_name(body.username)
+    if not row or not password_matches(row["password_hash"], body.password):
+        failed_attempt(key)
+        time.sleep(0.4)
+        raise HTTPException(401, "Username or Master Password are incorrect")
+    clear_attempts(key)
+    token = issue_unlock(row["id"])
+    return {"token": token, "id": row["id"], "name": row["name"]}
 
 
 @app.get("/api/accounts/{account_id}/code")
@@ -240,35 +295,17 @@ def extension_identity(sso: dict):
         raise HTTPException(401, "Riot website is not signed in or its session expired") from exc
 
 
-def verify_account_session(cookies: dict, csrf: str, expected_puuid: str):
-    try:
-        user = riot.fetch_user(cookies, csrf)
-        actual = user.get("puuid") or user.get("sub")
-        if actual != expected_puuid:
-            raise ValueError("Account mismatch")
-    except Exception as exc:
-        raise HTTPException(401, "Riot account page session is missing, expired, or belongs to another account") from exc
-
-
 @app.post("/api/extension/status")
 def extension_status(body: ExtensionAuthBody):
     _token, _identity, puuid = extension_identity(body.sso)
     account = db.account_by_puuid(puuid)
     if not account:
         return {"exists": False, "puuid": puuid}
-    if body.account_cookies and body.account_csrf:
-        verify_account_session(body.account_cookies, body.account_csrf, puuid)
-        account["private"]["sso"] = body.sso
-        account["private"]["account_cookies"] = body.account_cookies
-        account["private"]["account_csrf"] = body.account_csrf
-        db.update_account_private(account["id"], account["private"])
-        try:
-            if not riot.mobile_mfa_enabled(body.account_cookies, body.account_csrf):
-                db.delete_account(account["id"])
-                return {"exists": False, "puuid": puuid, "removed_disabled": True}
-        except Exception:
-            # Keep the entry when Riot's factor endpoint is temporarily unavailable.
-            pass
+    account["private"]["sso"] = body.sso
+    db.update_account_private(account["id"], account["private"])
+    if body.riot_mobile_enabled is False:
+        db.delete_account(account["id"])
+        return {"exists": False, "puuid": puuid, "removed_disabled": True}
     now = int(time.time())
     return {
         "exists": True,
@@ -284,7 +321,6 @@ def extension_add(body: ExtensionAddBody):
     token, _identity, puuid = extension_identity(body.sso)
     if puuid != body.puuid:
         raise HTTPException(403, "The Riot session does not match this account")
-    verify_account_session(body.account_cookies, body.account_csrf, puuid)
     if db.account_by_puuid(puuid):
         raise HTTPException(409, "This Riot account already exists in the vault")
     private = {
@@ -309,10 +345,5 @@ def extension_remove(body: ExtensionRemoveBody):
     account = db.account_by_puuid(puuid)
     if not account:
         raise HTTPException(404, "This Riot account is not in the vault")
-    verify_account_session(body.account_cookies, body.account_csrf, puuid)
-    try:
-        riot.disable_mobile_mfa(body.account_cookies, body.account_csrf)
-    except Exception as exc:
-        raise HTTPException(409, "Riot Mobile could not be disabled. Refresh the Riot account page and try again.") from exc
     db.delete_account(account["id"])
     return {"ok": True}

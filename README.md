@@ -27,6 +27,8 @@ A self-hosted web interface for accounts enrolled in Riot Mobile MFA. Each accou
 
 Install the companion extension from `extension/` as an unpacked Chrome/Brave extension. Sign in at `account.riotgames.com`, open the extension, create the account's vault password, and click **Add Account**. The extension enables Riot Mobile from Riot's own page and sends the seed/session over HTTPS to this vault.
 
+![Extension installation](readme-static/install-extension.png)
+
 Account passwords must contain at least three characters.
 
 Riot Mobile uses a six-digit, 30-second HMAC-SHA256 TOTP. This differs from the more common SHA-1 authenticator default, but it is still the standard TOTP construction with SHA-256. Manual seed entry is intentionally not available.

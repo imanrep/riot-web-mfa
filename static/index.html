@@ -6,18 +6,21 @@
   <meta name="color-scheme" content="dark">
   <title>Riot Web MFA</title>
   <link rel="icon" href="/static/roti.png" type="image/png">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=web-style-7">
 </head>
 <body>
   <header><div class="brand"><img class="brandLogo" src="/static/roti.png" alt="Roti Games"><div><strong>Riot 2FA</strong></div></div><button class="ghost" id="installExtension">Add Account</button></header>
   <main>
-    <section class="hero"><p class="eyebrow">ACCOUNTS</p><h1>Secure n Login</h1><p>Unlock an account to view its code or approve a Riot Client QR login.</p></section>
+    <section class="hero"><p class="eyebrow">ACCOUNTS</p><h1>Secure n Login</h1><p>Unlock an account to view its code or approve a Riot Client QR login.</p><div class="searchRow"><label class="searchBox" for="accountSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="accountSearch" type="search" autocomplete="off" placeholder="Search accounts…"><kbd>/</kbd></label><button class="getOtpButton" id="getOtp" type="button">Get OTP</button></div></section>
     <div id="notice" class="notice hidden"></div>
     <section id="accounts" class="accounts"></section>
+    <p id="searchEmpty" class="searchEmpty hidden">No matching accounts found.</p>
   </main>
-  <footer><span>Riot Web MFA is open source</span><a href="https://github.com/imanrep/riot-web-mfa" target="_blank" rel="noopener">GitHub</a></footer>
+  <footer><span>Riot Web MFA is open source</span><div class="footerRight"><a id="buildVersion" class="buildVersion" href="https://github.com/imanrep/riot-web-mfa" target="_blank" rel="noopener">v…</a><a href="https://github.com/imanrep/riot-web-mfa" target="_blank" rel="noopener" aria-label="View Riot Web MFA on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .7a11.3 11.3 0 0 0-3.57 22c.56.1.77-.24.77-.54v-2.2c-3.15.68-3.81-1.34-3.81-1.34-.51-1.31-1.26-1.66-1.26-1.66-1.03-.7.08-.69.08-.69 1.14.08 1.74 1.17 1.74 1.17 1.01 1.74 2.66 1.24 3.31.95.1-.73.4-1.24.72-1.53-2.51-.29-5.15-1.26-5.15-5.59 0-1.24.44-2.25 1.17-3.04-.12-.29-.51-1.44.11-3 0 0 .95-.31 3.11 1.16a10.8 10.8 0 0 1 5.66 0c2.16-1.47 3.11-1.16 3.11-1.16.62 1.56.23 2.71.11 3 .73.79 1.17 1.8 1.17 3.04 0 4.34-2.65 5.3-5.17 5.58.41.35.77 1.04.77 2.1v3.11c0 .3.2.65.78.54A11.3 11.3 0 0 0 12 .7Z"/></svg><span>GitHub</span></a></div></footer>
 
   <dialog id="unlockDialog"><form id="unlockForm"><button class="close" id="closeUnlock" type="button" aria-label="Close">×</button><p class="eyebrow">UNLOCK ACCOUNT</p><h2 id="unlockName"></h2><label>Vault password<input id="unlockPassword" type="password" required minlength="3" autocomplete="current-password"></label><button class="primary" type="submit">Unlock</button><p class="error" id="unlockError"></p></form></dialog>
+
+  <dialog id="getOtpDialog"><form id="getOtpForm"><button class="close" id="closeGetOtp" type="button" aria-label="Close">×</button><p class="eyebrow">QUICK ACCESS</p><h2>Get OTP</h2><label>Username<input id="otpUsername" autocomplete="username" placeholder="olivia#rodrigo"></label><label>Master Password <b class="fieldWarning">(NOT YOUR RIOT PASSWORD!!!)</b><input id="otpPassword" type="password" autocomplete="current-password"></label><button class="primary" type="submit">Submit</button><p class="error" id="otpError"></p></form></dialog>
 
   <dialog id="vaultDialog" class="wide"><div><button class="close" id="closeVault" type="button" aria-label="Close">×</button><p class="eyebrow">ACCOUNT UNLOCKED</p><h2 id="vaultName"></h2><div class="codeBox"><span id="code">------</span><button id="copyCode" class="ghost">Copy</button><div class="timer"><i id="timerBar"></i></div><small>New code in <b id="remaining">--</b>s</small></div><section id="qrSection"><h3>Riot Client QR</h3><p class="muted">Share the Riot Client window. Capture stops automatically when its login QR is found.</p><button class="primary" id="shareScreen" type="button">Share app screen</button><video id="sharedVideo" class="capturePreview hidden" muted playsinline></video><canvas id="captureCanvas" class="hidden"></canvas><p id="captureStatus" class="muted"></p><div id="qrResult"></div></section><div class="dangerZone"><div><strong>Remove this account</strong><span>Disables Riot Mobile first, then deletes its seed and Riot session from this vault.</span></div><button id="deleteAccount" class="danger" type="button">Disable and delete</button></div></div></dialog>
 
@@ -26,6 +29,6 @@
   <dialog id="installDialog" class="guideDialog"><div><button class="close" id="closeInstall" type="button" aria-label="Close">×</button><p class="eyebrow">ADD ACCOUNT</p><h2>Install the vault extension</h2><p class="muted">The open-source extension connects the Riot account signed in within your browser to this vault.</p><a class="primary downloadButton" href="/static/roti-vault-extension.zip" download>Download extension</a><p class="hashLabel">SHA-256 integrity hash</p><code id="extensionHash">Loading…</code><p class="extractNote"><strong>First:</strong> extract the downloaded ZIP. Keep the extracted <code>extension</code> folder in a permanent location.</p><ol class="installSteps"><li><div><strong>Open Manage extensions</strong><span>Open Chrome or Brave’s menu, choose Extensions, then Manage extensions.</span></div><img src="/static/step1.png" alt="Open Manage extensions"></li><li><div><strong>Load unpacked</strong><span>Enable Developer mode, then click Load unpacked.</span></div><img src="/static/step2.png" alt="Click Load unpacked"></li><li><div><strong>Select the extracted folder</strong><span>Select the extracted <code>extension</code> folder, then open the Roti Games extension.</span></div><img src="/static/step3.png" alt="Select extracted extension folder"></li></ol><a class="sourceLink" href="https://github.com/imanrep/riot-web-mfa" target="_blank" rel="noopener">Review source on GitHub →</a></div></dialog>
 
   <script src="/static/vendor/jsQR.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=web-style-7"></script>
 </body>
 </html>

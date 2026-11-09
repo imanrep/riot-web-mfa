@@ -123,6 +123,45 @@ class ApiSmokeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 410, response.text)
         self.assertIsNone(db.account_row(account_id))
 
+    def test_quick_unlock(self):
+        db.create_account("Test#Quick", password_hash("123"), {"seed": "JBSWY3DPEHPK3PXP"})
+
+        response = self.client.post(
+            "/api/quick-unlock",
+            json={"username": "test#quick", "password": "123"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(data["name"], "Test#Quick")
+        self.assertIn("token", data)
+
+        response = self.client.post(
+            "/api/quick-unlock",
+            json={"username": "Test#Quick", "password": "wrong"},
+        )
+        self.assertEqual(response.status_code, 401, response.text)
+
+        response = self.client.post(
+            "/api/quick-unlock",
+            json={"username": "missing#name", "password": "123"},
+        )
+        self.assertEqual(response.status_code, 401, response.text)
+
+    def test_rate_limit_cooldown(self):
+        from fastapi import HTTPException
+
+        import app.main as main_module
+
+        key = "test:rate-limit"
+        main_module._attempts.clear()
+        for _ in range(main_module.MAX_ATTEMPTS):
+            main_module.failed_attempt(key)
+        with self.assertRaises(HTTPException) as exc:
+            main_module.check_attempts(key)
+        self.assertEqual(exc.exception.status_code, 429)
+        self.assertIn("Try again", exc.exception.detail)
+        main_module._attempts.clear()
+
 
 if __name__ == "__main__":
     unittest.main()

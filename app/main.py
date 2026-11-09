@@ -262,6 +262,13 @@ def extension_status(body: ExtensionAuthBody):
         account["private"]["account_cookies"] = body.account_cookies
         account["private"]["account_csrf"] = body.account_csrf
         db.update_account_private(account["id"], account["private"])
+        try:
+            if not riot.mobile_mfa_enabled(body.account_cookies, body.account_csrf):
+                db.delete_account(account["id"])
+                return {"exists": False, "puuid": puuid, "removed_disabled": True}
+        except Exception:
+            # Keep the entry when Riot's factor endpoint is temporarily unavailable.
+            pass
     now = int(time.time())
     return {
         "exists": True,

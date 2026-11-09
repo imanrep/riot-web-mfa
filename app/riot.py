@@ -45,12 +45,21 @@ def riot_name(user: dict) -> str:
     return f"{alias['game_name']}#{alias['tag_line']}" if alias.get("game_name") and alias.get("tag_line") else user.get("username") or "Unknown"
 
 
-def email_mfa_enabled(cookies: dict, csrf: str) -> bool:
+def fetch_mfa_factors(cookies: dict, csrf: str):
     response = requests.get("https://account.riotgames.com/api/mfa/v2/factors", cookies=cookies, headers=headers(csrf), timeout=20)
     response.raise_for_status()
     data = response.json()
-    factors = data if isinstance(data, list) else data.get("factors", [])
+    return data if isinstance(data, list) else data.get("factors", [])
+
+
+def email_mfa_enabled(cookies: dict, csrf: str) -> bool:
+    factors = fetch_mfa_factors(cookies, csrf)
     return any(x.get("factor") == "email" and x.get("status") == "enabled" for x in factors)
+
+
+def mobile_mfa_enabled(cookies: dict, csrf: str) -> bool:
+    factors = fetch_mfa_factors(cookies, csrf)
+    return any(x.get("factor") == "riotmobile" and x.get("status") == "enabled" for x in factors)
 
 
 def enable_mobile_mfa(cookies: dict, csrf: str) -> str:

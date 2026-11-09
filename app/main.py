@@ -1,7 +1,9 @@
+import hashlib
 import os
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -76,6 +78,8 @@ class QRBody(BaseModel):
 
 class ExtensionAuthBody(BaseModel):
     sso: dict
+    account_cookies: dict | None = None
+    account_csrf: str | None = None
 
 
 class ExtensionAddBody(BaseModel):
@@ -115,6 +119,16 @@ def accounts():
     return db.list_accounts()
 
 
+@app.get("/api/source")
+def source_info():
+    archive = Path("static/roti-vault-extension.zip")
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest() if archive.exists() else None
+    return {
+        "repository": "https://github.com/imanrep/riot-web-mfa",
+        "extension_sha256": digest,
+    }
+
+
 @app.post("/api/accounts/{account_id}/unlock")
 def unlock(account_id: int, body: LoginBody, request: Request):
     key = f"account:{account_id}:{request.client.host if request.client else 'unknown'}"
@@ -125,6 +139,28 @@ def unlock(account_id: int, body: LoginBody, request: Request):
         time.sleep(0.4)
         raise HTTPException(401, "Incorrect password")
     clear_attempts(key)
+    private = db.account_private(account_id)
+    cookies = private.get("account_cookies") or {}
+    csrf = private.get("account_csrf")
+    if cookies and csrf:
+        try:
+            try:
+                csrf = riot.fetch_csrf(cookies)
+                private["account_csrf"] = csrf
+                db.update_account_private(account_id, private)
+            except Exception:
+                pass
+            if not riot.mobile_mfa_enabled(cookies, csrf):
+                db.delete_account(account_id)
+                raise HTTPException(
+                    410,
+                    "Riot Mobile MFA was disabled, so this stale vault account was removed",
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            # Do not delete a valid seed merely because account cookies expired.
+            pass
     token = new_token()
     db.save_session(token, "account", 15 * 60, account_id)
     return {"token": token, "expires_in": 900}
@@ -220,6 +256,12 @@ def extension_status(body: ExtensionAuthBody):
     account = db.account_by_puuid(puuid)
     if not account:
         return {"exists": False, "puuid": puuid}
+    if body.account_cookies and body.account_csrf:
+        verify_account_session(body.account_cookies, body.account_csrf, puuid)
+        account["private"]["sso"] = body.sso
+        account["private"]["account_cookies"] = body.account_cookies
+        account["private"]["account_csrf"] = body.account_csrf
+        db.update_account_private(account["id"], account["private"])
     now = int(time.time())
     return {
         "exists": True,

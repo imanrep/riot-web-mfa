@@ -103,6 +103,26 @@ class ApiSmokeTests(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 200, response.text)
 
+    def test_unlock_removes_account_when_riot_mobile_was_disabled(self):
+        account_id = db.create_account(
+            "Disabled MFA Account",
+            password_hash("123"),
+            {
+                "seed": "JBSWY3DPEHPK3PXP",
+                "account_cookies": {"sid": "account-session"},
+                "account_csrf": "csrf-token",
+            },
+        )
+        with (
+            patch("app.riot.fetch_csrf", return_value="fresh-csrf"),
+            patch("app.riot.mobile_mfa_enabled", return_value=False),
+        ):
+            response = self.client.post(
+                f"/api/accounts/{account_id}/unlock", json={"password": "123"}
+            )
+        self.assertEqual(response.status_code, 410, response.text)
+        self.assertIsNone(db.account_row(account_id))
+
 
 if __name__ == "__main__":
     unittest.main()

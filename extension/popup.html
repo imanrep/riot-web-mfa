@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Roti Games 2FA</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><img src="roti.png" alt="Roti Games"><div><strong>2FA Vault</strong><small>valorant.imanrep.tech</small></div></header>
+  <main>
+    <div id="loading" class="status">Checking Riot sign-in…</div>
+    <section id="signedOut" class="hidden"><h2>Sign in to Riot</h2><p>Open Riot Account in a tab and sign in before using this extension.</p><button id="openRiot" class="primary">Open Riot Account</button></section>
+    <section id="account" class="hidden"><p class="eyebrow">SIGNED IN AS</p><h2 id="accountName"></h2><div id="existing" class="hidden"><div class="code"><span id="totpCode">------</span><small>New code in <b id="remaining">--</b>s</small></div><button id="removeAccount" class="danger">Remove Account</button><button id="confirmRemove" class="danger hidden">Confirm disable &amp; remove</button></div><div id="newAccount" class="hidden"><p id="eligibility" class="muted">This account is not in the vault.</p><label>Vault password<input id="password" type="password" minlength="3" autocomplete="new-password"></label><label>Confirm password<input id="passwordConfirm" type="password" minlength="3" autocomplete="new-password"></label><button id="addAccount" class="primary">Add Account</button></div></section>
+    <p id="message" class="message"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

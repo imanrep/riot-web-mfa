@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Roti Games 2FA Vault",
+  "version": "1.0.0",
+  "description": "Enroll the Riot account signed in on account.riotgames.com into your private 2FA vault.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Roti Games 2FA Vault",
+    "default_icon": "roti.png"
+  },
+  "icons": {
+    "16": "roti.png",
+    "48": "roti.png",
+    "128": "roti.png"
+  },
+  "permissions": ["cookies", "scripting", "tabs"],
+  "host_permissions": [
+    "https://account.riotgames.com/*",
+    "https://auth.riotgames.com/*",
+    "https://valorant.imanrep.tech/*"
+  ]
+}

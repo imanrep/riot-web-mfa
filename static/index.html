@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Riot 2FA Vault</title>
+  <link rel="icon" href="/static/roti.png" type="image/png">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header><div class="brand"><img class="brandLogo" src="/static/roti.png" alt="Roti Games"><div><strong>Riot 2FA</strong></div></div></header>
+  <main>
+    <section class="hero"><p class="eyebrow">YOUR ACCOUNTS</p><p>Unlock an account to view its code or approve a Riot Client QR login.</p></section>
+    <div id="notice" class="notice hidden"></div>
+    <section id="accounts" class="accounts"></section>
+  </main>
+
+  <dialog id="unlockDialog"><form id="unlockForm"><button class="close" id="closeUnlock" type="button" aria-label="Close">×</button><p class="eyebrow">UNLOCK ACCOUNT</p><h2 id="unlockName"></h2><label>Vault password<input id="unlockPassword" type="password" required minlength="3" autocomplete="current-password"></label><button class="primary" type="submit">Unlock</button><p class="error" id="unlockError"></p></form></dialog>
+
+  <dialog id="vaultDialog" class="wide"><div><button class="close" id="closeVault" type="button" aria-label="Close">×</button><p class="eyebrow">ACCOUNT UNLOCKED</p><h2 id="vaultName"></h2><div class="codeBox"><span id="code">------</span><button id="copyCode" class="ghost">Copy</button><div class="timer"><i id="timerBar"></i></div><small>New code in <b id="remaining">--</b>s</small></div><section id="qrSection"><h3>Riot Client QR</h3><p class="muted">Share the Riot Client window. Capture stops automatically when its login QR is found.</p><button class="primary" id="shareScreen" type="button">Share app screen</button><video id="sharedVideo" class="capturePreview hidden" muted playsinline></video><canvas id="captureCanvas" class="hidden"></canvas><p id="captureStatus" class="muted"></p><div id="qrResult"></div></section><div class="dangerZone"><div><strong>Remove this account</strong><span>Disables Riot Mobile first, then deletes its seed and Riot session from this vault.</span></div><button id="deleteAccount" class="danger" type="button">Disable and delete</button></div></div></dialog>
+
+  <dialog id="deleteDialog"><div><button class="close" id="closeDelete" type="button" aria-label="Close">×</button><p class="eyebrow">REMOVE ACCOUNT</p><h2 id="deleteTitle">Disable and delete?</h2><p id="deleteMessage" class="muted"></p><div class="dialogActions"><button id="cancelDelete" class="ghost" type="button">Cancel</button><button id="confirmDelete" class="danger" type="button">Disable and delete</button></div><p class="error" id="deleteError"></p></div></dialog>
+
+  <script src="/static/vendor/jsQR.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
